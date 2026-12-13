@@ -1,0 +1,234 @@
+// src/ghost-ui.js
+var GHOST_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 21V9a7 7 0 0 1 14 0v12l-2.5-1.8L14 21l-2-1.8L10 21l-2.5-1.8L5 21z"/><circle cx="9.5" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="10" r="1" fill="currentColor" stroke="none"/></svg>';
+function backendLink(ctx, timeout = 60000) {
+  const prefix = globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2);
+  const pending = new Map;
+  let seq = 0, stopped = false;
+  const off = ctx.onBackendMessage((frame) => {
+    if (frame?.type !== "ghost")
+      return;
+    const p = pending.get(frame.requestId);
+    if (!p)
+      return;
+    pending.delete(frame.requestId);
+    clearTimeout(p.timer);
+    p.resolve(frame);
+  });
+  return {
+    call(action, payload) {
+      return new Promise((resolve, reject) => {
+        if (stopped) {
+          reject(new Error("Extension stopped"));
+          return;
+        }
+        const requestId = `${prefix}:${++seq}`;
+        const timer = setTimeout(() => {
+          pending.delete(requestId);
+          reject(new Error("고스트 응답 시간 초과 (60초)"));
+        }, timeout);
+        pending.set(requestId, { resolve, reject, timer });
+        try {
+          ctx.sendToBackend({ type: "ghost", requestId, action, ...payload });
+        } catch (e) {
+          clearTimeout(timer);
+          pending.delete(requestId);
+          reject(e);
+        }
+      });
+    },
+    dispose() {
+      stopped = true;
+      off?.();
+      for (const p of pending.values()) {
+        clearTimeout(p.timer);
+        p.reject(new Error("stopped"));
+      }
+      pending.clear();
+    }
+  };
+}
+function pickText(m) {
+  for (const k of ["mes", "content", "text", "message", "body", "swipe"]) {
+    const v = m?.[k];
+    if (typeof v === "string" && v.trim())
+      return v;
+  }
+  if (Array.isArray(m?.content))
+    return m.content.map((c) => typeof c === "string" ? c : c?.text || "").join(" ").trim();
+  return "";
+}
+function mountGhost(ctx, win = window) {
+  const doc = win.document;
+  const link = backendLink(ctx);
+  let stopped = false, busy = false;
+  const style = doc.createElement("style");
+  style.textContent = `
+.ghost-panel{position:fixed;right:16px;bottom:88px;z-index:2147483000;width:min(420px,92vw);max-height:62vh;display:flex;flex-direction:column;
+  background:var(--lumiverse-bg-elevated,var(--lumiverse-bg,#17181d));color:var(--lumiverse-text,#eee);
+  border:1px solid var(--lumiverse-border,#333);border-radius:16px;box-shadow:var(--lumiverse-shadow-xl,0 16px 44px #000a);
+  font:14px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;overflow:hidden}
+.ghost-panel[hidden]{display:none}
+.ghost-head{display:flex;align-items:center;gap:8px;padding:11px 12px 11px 14px;border-bottom:1px solid var(--lumiverse-border,#333);font-weight:700}
+.ghost-head .gh-title{display:flex;align-items:center;gap:7px;margin-right:auto}
+.ghost-head .gh-dot{color:var(--lumiverse-primary,#c9a7ff)}
+.ghost-x{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--lumiverse-text-muted,#aaa);cursor:pointer;font-size:18px}
+.ghost-x:hover{background:var(--lumiverse-fill-hover,#8882);color:var(--lumiverse-text,#fff)}
+.ghost-body{flex:1;min-height:80px;padding:12px 14px;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere}
+.ghost-placeholder{color:var(--lumiverse-text-muted,#9aa3ae)}
+.ghost-answer{color:var(--lumiverse-text,#eee)}
+.ghost-err{color:var(--lumiverse-danger,#ff6b9d)}
+.ghost-foot{border-top:1px solid var(--lumiverse-border,#333);padding:10px 12px;display:flex;gap:8px;align-items:flex-end}
+.ghost-foot textarea{flex:1;resize:none;min-height:38px;max-height:120px;padding:9px 10px;border-radius:10px;
+  color:inherit;background:var(--lumiverse-fill,#202127);border:1px solid var(--lumiverse-border,#444);font:inherit}
+.ghost-send{flex:none;height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--lumiverse-primary,#c9a7ff);
+  background:var(--lumiverse-primary-soft,var(--lumiverse-fill,#2a2440));color:var(--lumiverse-primary,#c9a7ff);font-weight:700;cursor:pointer}
+.ghost-send:disabled{opacity:.5;cursor:default}
+.ghost-debug{margin:10px 14px 2px;border-top:1px dashed var(--lumiverse-border,#333)}
+.ghost-debug summary{cursor:pointer;color:var(--lumiverse-text-muted,#9aa3ae);font-size:12px;padding:8px 0}
+.ghost-debug pre{margin:0 0 8px;padding:9px 10px;background:var(--lumiverse-fill,#202127);border-radius:8px;
+  font:11.5px/1.45 ui-monospace,Menlo,Consolas,monospace;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px}
+`;
+  doc.head.append(style);
+  const panel = doc.createElement("div");
+  panel.className = "ghost-panel";
+  panel.hidden = true;
+  panel.innerHTML = `
+    <div class="ghost-head">
+      <span class="gh-title"><span class="gh-dot">${GHOST_SVG}</span>고스트</span>
+      <button class="ghost-x" title="닫기" data-g="close">×</button>
+    </div>
+    <div class="ghost-body" data-g="body"><span class="ghost-placeholder">현재 대화를 보고 답하는 고스트예요. 아래에 물어보세요. (예: 얘 어떻게 공략해? / 지금 상황 요약해줘)</span></div>
+    <details class="ghost-debug"><summary>디버그: generate 응답 구조</summary><pre data-g="debug">아직 호출 전</pre></details>
+    <div class="ghost-foot">
+      <textarea data-g="input" rows="1" placeholder="고스트에게 질문… (Enter 전송, Shift+Enter 줄바꿈)"></textarea>
+      <button class="ghost-send" data-g="send">전송</button>
+    </div>`;
+  doc.body.append(panel);
+  const el = (k) => panel.querySelector(`[data-g="${k}"]`);
+  function collectContext() {
+    let rows = [];
+    try {
+      rows = ctx.messages?.getRecent?.(20) || [];
+    } catch {
+      rows = [];
+    }
+    return rows.filter((m) => m && m.is_system !== true).map((m) => ({ role: m.is_user === false ? "assistant" : m.is_user === true ? "user" : "unknown", text: pickText(m) })).filter((m) => m.text);
+  }
+  async function ask() {
+    if (busy || stopped)
+      return;
+    const question = el("input").value.trim();
+    if (!question) {
+      el("input").focus();
+      return;
+    }
+    busy = true;
+    el("send").disabled = true;
+    const context = collectContext();
+    el("body").innerHTML = '<span class="ghost-placeholder">고스트가 분석 중…</span>';
+    el("debug").textContent = `context 메시지 ${context.length}개 수집됨, generate 호출 중…`;
+    try {
+      const reply = await link.call("ask", { question, context });
+      if (reply.ok) {
+        const answer = reply.text && reply.text.trim() ? reply.text : "(모델이 빈 응답을 반환했어요)";
+        el("body").innerHTML = "";
+        const node = doc.createElement("div");
+        node.className = "ghost-answer";
+        node.textContent = answer;
+        el("body").append(node);
+        el("input").value = "";
+      } else {
+        el("body").innerHTML = "";
+        const node = doc.createElement("div");
+        node.className = "ghost-err";
+        node.textContent = `오류: ${reply.error || "알 수 없는 오류"}`;
+        el("body").append(node);
+      }
+      el("debug").textContent = JSON.stringify({
+        ok: reply.ok,
+        contextCount: context.length,
+        resultKeys: reply.resultKeys,
+        usage: reply.usage,
+        resultSample: reply.resultSample,
+        error: reply.error
+      }, null, 2);
+    } catch (e) {
+      el("body").innerHTML = "";
+      const node = doc.createElement("div");
+      node.className = "ghost-err";
+      node.textContent = `오류: ${e.message}`;
+      el("body").append(node);
+      el("debug").textContent = String(e?.stack || e?.message || e);
+    } finally {
+      busy = false;
+      if (!stopped)
+        el("send").disabled = false;
+    }
+  }
+  el("send").addEventListener("click", ask);
+  el("input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      ask();
+    }
+  });
+  el("input").addEventListener("input", () => {
+    const t = el("input");
+    t.style.height = "auto";
+    t.style.height = Math.min(120, t.scrollHeight) + "px";
+  });
+  el("close").addEventListener("click", () => {
+    panel.hidden = true;
+  });
+  function toggle() {
+    if (stopped)
+      return;
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden)
+      el("input").focus();
+  }
+  const handles = [], offs = [];
+  let launcher = null;
+  try {
+    if (typeof ctx.ui?.registerInputBarAction === "function") {
+      const action = ctx.ui.registerInputBarAction({ id: "ghost-open", label: "고스트", iconSvg: GHOST_SVG });
+      handles.push(action);
+      if (typeof action.onClick === "function")
+        offs.push(action.onClick(toggle));
+    } else {
+      launcher = doc.createElement("button");
+      launcher.textContent = "\uD83D\uDC7B";
+      launcher.title = "고스트";
+      launcher.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483000;width:46px;height:46px;border-radius:50%;border:1px solid var(--lumiverse-border,#444);background:var(--lumiverse-bg-elevated,#202127);color:var(--lumiverse-text,#eee);font-size:20px;cursor:pointer;box-shadow:0 8px 24px #0007";
+      launcher.addEventListener("click", toggle);
+      doc.body.append(launcher);
+    }
+  } catch {}
+  return function cleanup() {
+    if (stopped)
+      return;
+    stopped = true;
+    for (const o of offs) {
+      try {
+        o?.();
+      } catch {}
+    }
+    for (const h of handles.reverse()) {
+      try {
+        h?.destroy?.();
+      } catch {}
+    }
+    link.dispose();
+    panel.remove();
+    style.remove();
+    launcher?.remove();
+  };
+}
+
+// src/frontend.js
+function setup(ctx) {
+  return mountGhost(ctx);
+}
+export {
+  setup
+};

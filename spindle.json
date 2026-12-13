@@ -1,0 +1,11 @@
+{
+  "version": "0.1.0-poc",
+  "name": "고스트 모드 (Ghost Mode)",
+  "identifier": "ghost_mode_lv",
+  "author": "show1485-hub",
+  "description": "입력창 버튼으로 여는 고스트 패널. 현재 대화를 분석해 공략·요약·제안·질문에 답하는 메타 어시스턴트. 채팅에는 올리지 않습니다. (POC: generate API 형식 확인용)",
+  "permissions": [],
+  "entry_backend": "dist/backend.js",
+  "entry_frontend": "dist/frontend.js",
+  "minimum_lumiverse_version": "1.2.5"
+}

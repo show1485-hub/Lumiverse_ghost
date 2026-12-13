@@ -1,0 +1,11 @@
+{
+  "name": "lv-ghost-mode",
+  "version": "0.1.0-poc",
+  "private": true,
+  "packageManager": "bun@1.4.4",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "build": "bun scripts/build.mjs"
+  }
+}
