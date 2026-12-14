@@ -87,6 +87,12 @@ function mountGhost(ctx, win = window) {
 .ghost-debug summary{cursor:pointer;color:var(--lumiverse-text-muted,#9aa3ae);font-size:12px;padding:8px 0}
 .ghost-debug pre{margin:0 0 8px;padding:9px 10px;background:var(--lumiverse-fill,#202127);border-radius:8px;
   font:11.5px/1.45 ui-monospace,Menlo,Consolas,monospace;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px}
+.ghost-launcher{position:fixed;right:16px;bottom:96px;z-index:2147482999;width:48px;height:48px;border-radius:50%;
+  display:grid;place-items:center;cursor:pointer;color:var(--lumiverse-primary,#c9a7ff);
+  background:var(--lumiverse-bg-elevated,var(--lumiverse-bg,#1c1d22));border:1px solid var(--lumiverse-border,#3a3550);
+  box-shadow:0 8px 24px #0007}
+.ghost-launcher:hover{background:var(--lumiverse-fill-hover,#2a2440)}
+.ghost-launcher svg{width:24px;height:24px}
 `;
   doc.head.append(style);
   const panel = doc.createElement("div");
@@ -188,20 +194,19 @@ function mountGhost(ctx, win = window) {
       el("input").focus();
   }
   const handles = [], offs = [];
-  let launcher = null;
+  const launcher = doc.createElement("button");
+  launcher.className = "ghost-launcher";
+  launcher.innerHTML = GHOST_SVG;
+  launcher.title = "고스트";
+  launcher.setAttribute("aria-label", "고스트 열기");
+  launcher.addEventListener("click", toggle);
+  doc.body.append(launcher);
   try {
     if (typeof ctx.ui?.registerInputBarAction === "function") {
       const action = ctx.ui.registerInputBarAction({ id: "ghost-open", label: "고스트", iconSvg: GHOST_SVG });
       handles.push(action);
       if (typeof action.onClick === "function")
         offs.push(action.onClick(toggle));
-    } else {
-      launcher = doc.createElement("button");
-      launcher.textContent = "\uD83D\uDC7B";
-      launcher.title = "고스트";
-      launcher.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483000;width:46px;height:46px;border-radius:50%;border:1px solid var(--lumiverse-border,#444);background:var(--lumiverse-bg-elevated,#202127);color:var(--lumiverse-text,#eee);font-size:20px;cursor:pointer;box-shadow:0 8px 24px #0007";
-      launcher.addEventListener("click", toggle);
-      doc.body.append(launcher);
     }
   } catch {}
   return function cleanup() {
