@@ -1,7 +1,7 @@
 // src/ghost-ui.js
 var GHOST_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 21V9a7 7 0 0 1 14 0v12l-2.5-1.8L14 21l-2-1.8L10 21l-2.5-1.8L5 21z"/><circle cx="9.5" cy="10" r="1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="10" r="1" fill="currentColor" stroke="none"/></svg>';
 function backendLink(ctx, timeout = 60000) {
-  const prefix = globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2);
+  const prefix = ctx.uuid?.v4?.() || ctx.uuid?.v7?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   const pending = new Map;
   let seq = 0, stopped = false;
   const off = ctx.onBackendMessage((frame) => {

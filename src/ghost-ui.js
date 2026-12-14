@@ -5,7 +5,8 @@ const GHOST_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" s
 
 // Round-trip helper to the backend over sendToBackend / onBackendMessage.
 function backendLink(ctx, timeout = 60000) {
-  const prefix = (globalThis.crypto?.randomUUID?.() || Math.random().toString(36).slice(2));
+  // Spindle blocks direct crypto.randomUUID in frontend bundles; use ctx.uuid for HTTP/LAN compatibility.
+  const prefix = (ctx.uuid?.v4?.() || ctx.uuid?.v7?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
   const pending = new Map();
   let seq = 0, stopped = false;
   const off = ctx.onBackendMessage(frame => {
