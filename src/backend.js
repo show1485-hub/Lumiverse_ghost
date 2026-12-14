@@ -32,8 +32,12 @@ export function start(api) {
         .map(m => `${m.role === 'assistant' ? 'AI' : m.role === 'user' ? '유저' : m.role}: ${m.text}`)
         .join('\n').slice(-8000);
       const userContent = `[지금까지의 대화]\n${convo || '(수집된 대화 없음)'}\n\n[내 질문]\n${frame.question}`;
-      // Best-guess request shape; the panel's debug view reveals what actually comes back.
-      const request = { messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: userContent }] };
+      // Operator-scoped extensions must tell the host which user to generate for.
+      // The userId arrives with the frontend message; pass it straight through.
+      const request = {
+        messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: userContent }],
+        userId,
+      };
 
       const result = await fn.call(gen, request);
       const text = extractText(result);

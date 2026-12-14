@@ -37,7 +37,10 @@ ${convo || "(\uC218\uC9D1\uB41C \uB300\uD654 \uC5C6\uC74C)"}
 
 [\uB0B4 \uC9C8\uBB38]
 ${frame.question}`;
-      const request = { messages: [{ role: "system", content: SYSTEM }, { role: "user", content: userContent }] };
+      const request = {
+        messages: [{ role: "system", content: SYSTEM }, { role: "user", content: userContent }],
+        userId
+      };
       const result = await fn.call(gen, request);
       const text = extractText(result);
       let resultSample;
