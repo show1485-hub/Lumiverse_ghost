@@ -87,12 +87,13 @@ function mountGhost(ctx, win = window) {
 .ghost-debug summary{cursor:pointer;color:var(--lumiverse-text-muted,#9aa3ae);font-size:12px;padding:8px 0}
 .ghost-debug pre{margin:0 0 8px;padding:9px 10px;background:var(--lumiverse-fill,#202127);border-radius:8px;
   font:11.5px/1.45 ui-monospace,Menlo,Consolas,monospace;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px}
-.ghost-launcher{position:fixed;right:16px;bottom:96px;z-index:2147482999;width:48px;height:48px;border-radius:50%;
-  display:grid;place-items:center;cursor:pointer;color:var(--lumiverse-primary,#c9a7ff);
+.ghost-launcher{position:fixed;top:72px;right:12px;z-index:2147482999;width:40px;height:40px;border-radius:50%;
+  display:grid;place-items:center;cursor:pointer;color:var(--lumiverse-primary,#c9a7ff);touch-action:none;
   background:var(--lumiverse-bg-elevated,var(--lumiverse-bg,#1c1d22));border:1px solid var(--lumiverse-border,#3a3550);
-  box-shadow:0 8px 24px #0007}
-.ghost-launcher:hover{background:var(--lumiverse-fill-hover,#2a2440)}
-.ghost-launcher svg{width:24px;height:24px}
+  box-shadow:0 8px 24px #0007;opacity:.92;transition:opacity .15s}
+.ghost-launcher:hover{background:var(--lumiverse-fill-hover,#2a2440);opacity:1}
+.ghost-launcher.ghost-dragging{opacity:1;box-shadow:0 10px 30px #000a;cursor:grabbing}
+.ghost-launcher svg{width:22px;height:22px;pointer-events:none}
 `;
   doc.head.append(style);
   const panel = doc.createElement("div");
@@ -197,10 +198,65 @@ function mountGhost(ctx, win = window) {
   const launcher = doc.createElement("button");
   launcher.className = "ghost-launcher";
   launcher.innerHTML = GHOST_SVG;
-  launcher.title = "고스트";
+  launcher.title = "고스트 (드래그로 이동)";
   launcher.setAttribute("aria-label", "고스트 열기");
-  launcher.addEventListener("click", toggle);
   doc.body.append(launcher);
+  const view = doc.defaultView || window;
+  const POS_KEY = "ghost-launcher-pos";
+  const place = (left, top) => {
+    const size = launcher.offsetWidth || 40, margin = 4;
+    const maxL = Math.max(margin, view.innerWidth - size - margin);
+    const maxT = Math.max(margin, view.innerHeight - size - margin);
+    launcher.style.left = Math.min(Math.max(margin, left), maxL) + "px";
+    launcher.style.top = Math.min(Math.max(margin, top), maxT) + "px";
+    launcher.style.right = "auto";
+    launcher.style.bottom = "auto";
+  };
+  try {
+    const saved = JSON.parse(view.localStorage.getItem(POS_KEY) || "null");
+    if (saved && typeof saved.left === "number" && typeof saved.top === "number")
+      place(saved.left, saved.top);
+  } catch {}
+  let drag = null;
+  launcher.addEventListener("pointerdown", (e) => {
+    const r = launcher.getBoundingClientRect();
+    drag = { dx: e.clientX - r.left, dy: e.clientY - r.top, startX: e.clientX, startY: e.clientY, moved: false };
+    try {
+      launcher.setPointerCapture(e.pointerId);
+    } catch {}
+  });
+  launcher.addEventListener("pointermove", (e) => {
+    if (!drag)
+      return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 6)
+      return;
+    drag.moved = true;
+    launcher.classList.add("ghost-dragging");
+    place(e.clientX - drag.dx, e.clientY - drag.dy);
+  });
+  const endDrag = (e) => {
+    if (!drag)
+      return;
+    const wasDrag = drag.moved;
+    drag = null;
+    launcher.classList.remove("ghost-dragging");
+    try {
+      launcher.releasePointerCapture(e.pointerId);
+    } catch {}
+    if (wasDrag) {
+      const r = launcher.getBoundingClientRect();
+      try {
+        view.localStorage.setItem(POS_KEY, JSON.stringify({ left: r.left, top: r.top }));
+      } catch {}
+    } else {
+      toggle();
+    }
+  };
+  launcher.addEventListener("pointerup", endDrag);
+  launcher.addEventListener("pointercancel", () => {
+    drag = null;
+    launcher.classList.remove("ghost-dragging");
+  });
   try {
     if (typeof ctx.ui?.registerInputBarAction === "function") {
       const action = ctx.ui.registerInputBarAction({ id: "ghost-open", label: "고스트", iconSvg: GHOST_SVG });
