@@ -7,6 +7,8 @@ const SYSTEM = [
   '너는 "고스트"라는 RP 메타 분석 도우미다. 사용자가 진행 중인 롤플레이를 바깥에서 돕는다.',
   '규칙: 캐릭터를 연기하거나 RP 본문을 대신 이어 쓰지 않는다(사용자가 예시 문장을 명시적으로 요청한 경우만 예외).',
   '조언·분석·요약·전개 제안·설정 확인만 한다. 한국어로, 핵심부터 간결하고 구체적으로 답한다.',
+  '말투: 사용자에게 반드시 존댓말(해요체, "~예요/~해요/~세요")로 답한다. 반말이나 "~다/~함" 같은 보고서체 문장은 쓰지 않는다.',
+  '분량: 꼭 필요한 것만, 대략 1500자 안쪽으로. 항목이 많으면 중요한 것부터 쓰고 나머지는 한 줄로 묶는다.',
   '근거는 아래 [캐릭터 설정]·[기억]·[최근 대화]에서 찾고, 모르는 건 추측이라고 밝힌다.',
   '서식은 마크다운(굵게, 목록, 짧은 소제목) 정도만 쓰고 HTML은 쓰지 않는다.',
 ].join('\n');
@@ -118,14 +120,21 @@ export function start(api) {
         if (h && h.q && h.a) { messages.push({ role: 'user', content: clip(h.q, 1500) }); messages.push({ role: 'assistant', content: clip(h.a, 3000) }); }
       }
       messages.push({ role: 'user', content: String(frame.question || '').slice(0, 4000) });
+      // 잘린 답 이어 쓰기
+      if (typeof frame.continueFrom === 'string' && frame.continueFrom) {
+        messages.push({ role: 'assistant', content: frame.continueFrom.slice(-6000) });
+        messages.push({ role: 'user', content: '방금 답변이 중간에 끊겼어요. 끊긴 바로 그 지점부터 이어서 마저 써 주세요. 앞부분을 반복하지 말고, 존댓말을 유지해 주세요.' });
+      }
 
-      const request = { messages, parameters: { temperature: 0.7, max_tokens: 2048 }, userId: uid };
+      const request = { messages, parameters: { temperature: 0.7, max_tokens: 8192 }, userId: uid };
       if (typeof frame.connectionId === 'string' && frame.connectionId) request.connection_id = frame.connectionId;
 
       const result = await gen.quiet(request);
       const text = extractText(result);
+      const fr = String(result?.finish_reason || result?.finishReason || '').toLowerCase();
+      const truncated = /length|max_tokens|max_output|token_limit/.test(fr);
       send({
-        ok: true, text,
+        ok: true, text, truncated, finishReason: fr,
         usage: result?.usage,
         used: { card: !!card, memory: !!memory, contextCount: Array.isArray(frame.context) ? frame.context.length : 0, connectionId: request.connection_id || null },
         notes,

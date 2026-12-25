@@ -77,6 +77,8 @@ export function mountGhost(ctx, win = window) {
 .ghost-a .meta button{border:0;background:transparent;color:inherit;cursor:pointer;font-size:12px;padding:3px 6px;border-radius:6px}
 .ghost-a .meta button:hover{background:var(--lumiverse-fill-hover,#8882)}
 .ghost-a .meta span{margin-left:auto}
+.ghost-a .meta button.more{color:var(--lumiverse-primary,#c9a7ff);font-weight:800;border:1px solid var(--lumiverse-primary,#c9a7ff)}
+.ghost-cutnote{font-size:12px;color:var(--lumiverse-text-muted,#9aa3ae);margin-top:4px}
 .ghost-err{color:var(--lumiverse-danger,#ff6b9d);white-space:pre-wrap}
 .ghost-wait{color:var(--lumiverse-text-muted,#9aa3ae);display:flex;gap:6px;align-items:center}
 .ghost-wait i{width:6px;height:6px;border-radius:50%;background:currentColor;animation:ghb 1s infinite}
@@ -152,6 +154,11 @@ ${MD_CSS}
     if (item.err) { const e = doc.createElement('div'); e.className = 'ghost-err'; e.textContent = '오류: ' + item.err; d.append(e); return d; }
     const md = doc.createElement('div'); md.className = 'gmd'; md.innerHTML = renderMarkdown(item.a); d.append(md);
     const meta = doc.createElement('div'); meta.className = 'meta';
+    if (item.cut) {
+      const more = doc.createElement('button'); more.className = 'more'; more.textContent = '▶ 이어서 보기';
+      more.addEventListener('click', () => continueItem(item, d, more));
+      meta.append(more);
+    }
     const cp = doc.createElement('button'); cp.textContent = '📋 복사';
     cp.addEventListener('click', () => { try { win.navigator.clipboard.writeText(item.a); cp.textContent = '✅ 복사됨'; setTimeout(() => { cp.textContent = '📋 복사'; }, 1200); } catch { /* clipboard optional */ } });
     meta.append(cp);
@@ -204,7 +211,7 @@ ${MD_CSS}
       });
       if (reply.ok) {
         const answer = reply.text && reply.text.trim() ? reply.text.trim() : '(모델이 빈 응답을 돌려줬어요)';
-        item = { q: question, a: answer, card: reply.used?.card, memory: reply.used?.memory, n: reply.used?.contextCount, t: Date.now() };
+        item = { q: question, a: answer, card: reply.used?.card, memory: reply.used?.memory, n: reply.used?.contextCount, t: Date.now(), cut: !!reply.truncated };
         if (reply.notes && reply.notes.length) item.a += '\n\n> ' + reply.notes.join(' / ');
       } else item = { q: question, err: reply.error || '알 수 없는 오류', t: Date.now() };
     } catch (e) {
@@ -214,6 +221,35 @@ ${MD_CSS}
     if (item.err) { if (!el('input').value) el('input').value = question; }
     else { history.push(item); saveHistory(); }
     body.append(bubbleA(item)); body.scrollTop = body.scrollHeight;
+    busy = false; if (!stopped) el('send').disabled = false;
+  }
+
+  // 잘린 답 이어 쓰기 (최대 3번)
+  async function continueItem(item, node, btn) {
+    if (busy || stopped) return;
+    busy = true; el('send').disabled = true; btn.disabled = true; btn.textContent = '이어 쓰는 중…';
+    try {
+      const idx = history.indexOf(item);
+      const reply = await link.call('ask', {
+        question: item.q, context: collectContext(), chatId: chatIdNow(), continueFrom: item.a,
+        connectionId: settings.connectionId, useCard: settings.useCard, useMemory: settings.useMemory,
+        history: history.slice(0, idx < 0 ? history.length : idx).filter((h) => !h.err).slice(-3).map((h) => ({ q: h.q, a: h.a })),
+      });
+      if (reply.ok && reply.text && reply.text.trim()) {
+        const add = reply.text.trim();
+        const joiner = /[\s]$/.test(item.a) || /^[\s]/.test(add) ? '' : (/[.!?。…)\]]$/.test(item.a) ? '\n\n' : '');
+        item.a = item.a + joiner + add;
+        item.conts = (item.conts || 0) + 1;
+        item.cut = !!reply.truncated && item.conts < 3;
+        saveHistory();
+        node.replaceWith(bubbleA(item));
+      } else {
+        btn.disabled = false; btn.textContent = '▶ 이어서 보기';
+        const n = doc.createElement('div'); n.className = 'ghost-cutnote'; n.textContent = '이어 쓰기 실패: ' + (reply.error || '빈 응답'); node.append(n);
+      }
+    } catch (e) {
+      btn.disabled = false; btn.textContent = '▶ 이어서 보기';
+    }
     busy = false; if (!stopped) el('send').disabled = false;
   }
 

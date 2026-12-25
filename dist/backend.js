@@ -5,6 +5,8 @@ var SYSTEM = [
   '\uB108\uB294 "\uACE0\uC2A4\uD2B8"\uB77C\uB294 RP \uBA54\uD0C0 \uBD84\uC11D \uB3C4\uC6B0\uBBF8\uB2E4. \uC0AC\uC6A9\uC790\uAC00 \uC9C4\uD589 \uC911\uC778 \uB864\uD50C\uB808\uC774\uB97C \uBC14\uAE65\uC5D0\uC11C \uB3D5\uB294\uB2E4.',
   "\uADDC\uCE59: \uCE90\uB9AD\uD130\uB97C \uC5F0\uAE30\uD558\uAC70\uB098 RP \uBCF8\uBB38\uC744 \uB300\uC2E0 \uC774\uC5B4 \uC4F0\uC9C0 \uC54A\uB294\uB2E4(\uC0AC\uC6A9\uC790\uAC00 \uC608\uC2DC \uBB38\uC7A5\uC744 \uBA85\uC2DC\uC801\uC73C\uB85C \uC694\uCCAD\uD55C \uACBD\uC6B0\uB9CC \uC608\uC678).",
   "\uC870\uC5B8\xB7\uBD84\uC11D\xB7\uC694\uC57D\xB7\uC804\uAC1C \uC81C\uC548\xB7\uC124\uC815 \uD655\uC778\uB9CC \uD55C\uB2E4. \uD55C\uAD6D\uC5B4\uB85C, \uD575\uC2EC\uBD80\uD130 \uAC04\uACB0\uD558\uACE0 \uAD6C\uCCB4\uC801\uC73C\uB85C \uB2F5\uD55C\uB2E4.",
+  '\uB9D0\uD22C: \uC0AC\uC6A9\uC790\uC5D0\uAC8C \uBC18\uB4DC\uC2DC \uC874\uB313\uB9D0(\uD574\uC694\uCCB4, "~\uC608\uC694/~\uD574\uC694/~\uC138\uC694")\uB85C \uB2F5\uD55C\uB2E4. \uBC18\uB9D0\uC774\uB098 "~\uB2E4/~\uD568" \uAC19\uC740 \uBCF4\uACE0\uC11C\uCCB4 \uBB38\uC7A5\uC740 \uC4F0\uC9C0 \uC54A\uB294\uB2E4.',
+  "\uBD84\uB7C9: \uAF2D \uD544\uC694\uD55C \uAC83\uB9CC, \uB300\uB7B5 1500\uC790 \uC548\uCABD\uC73C\uB85C. \uD56D\uBAA9\uC774 \uB9CE\uC73C\uBA74 \uC911\uC694\uD55C \uAC83\uBD80\uD130 \uC4F0\uACE0 \uB098\uBA38\uC9C0\uB294 \uD55C \uC904\uB85C \uBB36\uB294\uB2E4.",
   "\uADFC\uAC70\uB294 \uC544\uB798 [\uCE90\uB9AD\uD130 \uC124\uC815]\xB7[\uAE30\uC5B5]\xB7[\uCD5C\uADFC \uB300\uD654]\uC5D0\uC11C \uCC3E\uACE0, \uBAA8\uB974\uB294 \uAC74 \uCD94\uCE21\uC774\uB77C\uACE0 \uBC1D\uD78C\uB2E4.",
   "\uC11C\uC2DD\uC740 \uB9C8\uD06C\uB2E4\uC6B4(\uAD75\uAC8C, \uBAA9\uB85D, \uC9E7\uC740 \uC18C\uC81C\uBAA9) \uC815\uB3C4\uB9CC \uC4F0\uACE0 HTML\uC740 \uC4F0\uC9C0 \uC54A\uB294\uB2E4."
 ].join(`
@@ -167,14 +169,22 @@ function start(api) {
         }
       }
       messages.push({ role: "user", content: String(frame.question || "").slice(0, 4000) });
-      const request = { messages, parameters: { temperature: 0.7, max_tokens: 2048 }, userId: uid };
+      if (typeof frame.continueFrom === "string" && frame.continueFrom) {
+        messages.push({ role: "assistant", content: frame.continueFrom.slice(-6000) });
+        messages.push({ role: "user", content: "\uBC29\uAE08 \uB2F5\uBCC0\uC774 \uC911\uAC04\uC5D0 \uB04A\uACBC\uC5B4\uC694. \uB04A\uAE34 \uBC14\uB85C \uADF8 \uC9C0\uC810\uBD80\uD130 \uC774\uC5B4\uC11C \uB9C8\uC800 \uC368 \uC8FC\uC138\uC694. \uC55E\uBD80\uBD84\uC744 \uBC18\uBCF5\uD558\uC9C0 \uB9D0\uACE0, \uC874\uB313\uB9D0\uC744 \uC720\uC9C0\uD574 \uC8FC\uC138\uC694." });
+      }
+      const request = { messages, parameters: { temperature: 0.7, max_tokens: 8192 }, userId: uid };
       if (typeof frame.connectionId === "string" && frame.connectionId)
         request.connection_id = frame.connectionId;
       const result = await gen.quiet(request);
       const text = extractText(result);
+      const fr = String(result?.finish_reason || result?.finishReason || "").toLowerCase();
+      const truncated = /length|max_tokens|max_output|token_limit/.test(fr);
       send({
         ok: true,
         text,
+        truncated,
+        finishReason: fr,
         usage: result?.usage,
         used: { card: !!card, memory: !!memory, contextCount: Array.isArray(frame.context) ? frame.context.length : 0, connectionId: request.connection_id || null },
         notes
