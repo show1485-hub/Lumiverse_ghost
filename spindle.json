@@ -1,10 +1,15 @@
 {
-  "version": "0.1.4-poc",
+  "version": "0.2.0",
   "name": "고스트 모드 (Ghost Mode)",
   "identifier": "ghost_mode_lv",
   "author": "show1485-hub",
-  "description": "입력창 버튼으로 여는 고스트 패널. 현재 대화를 분석해 공략·요약·제안·질문에 답하는 메타 어시스턴트. 채팅에는 올리지 않습니다. (POC: generate API 형식 확인용)",
-  "permissions": ["generation"],
+  "description": "떠 있는 고스트 버튼으로 여는 RP 메타 도우미. 현재 대화 + 캐릭터 카드 + 자동 기억을 보고 요약·전개 제안·공략·캐붕 체크에 답해요. 고스트 전용 모델 선택, 채팅별 문답 기록, 마크다운 표시. 채팅에는 올리지 않아요.",
+  "permissions": [
+    "generation",
+    "chats",
+    "characters",
+    "memories"
+  ],
   "entry_backend": "dist/backend.js",
   "entry_frontend": "dist/frontend.js",
   "minimum_lumiverse_version": "1.2.5"
